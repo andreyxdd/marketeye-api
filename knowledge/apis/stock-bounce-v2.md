@@ -114,7 +114,7 @@ Errors retain the v1 structured `detail` body with `code`, `message`, and `detai
 
 - `404 SESSION_NOT_FOUND`: date is not a known US session.
 - `409 BOUNCE_SESSION_NOT_READY`: either v2 snapshot or required history is incomplete.
-- `422`: invalid date, cursor, limit, or lookback, including a lookback above the session's supported coverage.
+- `422`: invalid date, cursor, limit, `ath_threshold_pct`, `q` (exceeding 16 characters), or lookback, including a lookback above the session's supported coverage.
 - `503 BOUNCE_READ_MODEL_UNAVAILABLE`: required archive storage is unavailable.
 
 ## Security, performance, and storage
