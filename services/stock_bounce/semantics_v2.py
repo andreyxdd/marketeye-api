@@ -192,42 +192,59 @@ def evaluate_v2(
             indexed[(bar["ticker"], bar_date)] = bar
 
     selected = {universe: [] for universe in UNIVERSES}
+    candidates = {universe: [] for universe in UNIVERSES}
     missing = {universe: 0 for universe in UNIVERSES}
     for row in snapshot["rows"]:
         ticker = row["ticker"]
+        open_price = float(row["open"])
+        high_price = float(row["high"])
+        close_price = float(row["close"])
+        volume = int(row["volume"])
+        previous_ath = float(row["previous_all_time_high"])
+        open_close_change = (close_price - open_price) / open_price * 100.0
+        comparison_high = float(row.get("split_adjusted_high", high_price))
+
         start = indexed.get((ticker, start_date))
         previous = indexed.get((ticker, previous_date))
+        failed_checks = []
         if start is None or previous is None or float(start["open"]) <= 0:
             for universe in row["universes"]:
                 missing[universe] += 1
-            continue
-        lookback_change = (
-            (float(previous["close"]) - float(start["open"]))
-            / float(start["open"])
-            * 100.0
-        )
-        open_close_change = (
-            (float(row["close"]) - float(row["open"])) / float(row["open"]) * 100.0
-        )
-        comparison_high = float(row.get("split_adjusted_high", row["high"]))
-        if (
-            lookback_change >= 0
-            or open_close_change <= 0
-            or comparison_high <= float(row["previous_all_time_high"])
-        ):
-            continue
-        display = {
+            lookback_change = None
+            failed_checks.append("missing_history")
+        else:
+            start_open = float(start["open"])
+            lookback_change = (
+                (float(previous["close"]) - start_open) / start_open * 100.0
+            )
+            if lookback_change >= 0:
+                failed_checks.append("lookback_negative")
+
+        if open_close_change <= 0:
+            failed_checks.append("open_close_positive")
+        if comparison_high <= previous_ath:
+            failed_checks.append("ath_broken")
+
+        qualifies = not failed_checks
+        base = {
             "ticker": ticker,
-            "open": float(row["open"]),
-            "high": float(row["high"]),
-            "close": float(row["close"]),
-            "volume": int(row["volume"]),
+            "open": open_price,
+            "high": high_price,
+            "close": close_price,
+            "volume": volume,
             "open_close_change_pct": open_close_change,
             "lookback_change_pct": lookback_change,
-            "previous_all_time_high": float(row["previous_all_time_high"]),
+            "previous_all_time_high": previous_ath,
+        }
+        candidate = {
+            **base,
+            "qualifies": qualifies,
+            "failed_checks": failed_checks,
         }
         for universe in row["universes"]:
-            selected[universe].append(display)
+            candidates[universe].append(candidate)
+            if qualifies:
+                selected[universe].append(base)
 
     lists = {}
     for universe in UNIVERSES:
@@ -235,10 +252,15 @@ def evaluate_v2(
             selected[universe],
             key=lambda row: (-row["open_close_change_pct"], row["ticker"]),
         )[:MAX_ROWS]
+        ordered_candidates = sorted(
+            candidates[universe],
+            key=lambda row: (-row["open_close_change_pct"], row["ticker"]),
+        )
         lists[universe] = {
             "rows": [
                 {"id": index, **row} for index, row in enumerate(ordered, start=1)
             ],
+            "candidates": ordered_candidates,
             "coverage": _coverage(snapshot, universe, missing[universe]),
         }
     return {

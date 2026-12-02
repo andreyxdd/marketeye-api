@@ -193,6 +193,9 @@ async def test_result_read_uses_one_snapshot_and_one_set_based_bar_query():
     assert connection.snapshot_queries == 1
     assert connection.bar_queries == 1
     assert result["whole_market"]["rows"][0]["lookback_change_pct"] == -5.0
+    assert len(result["whole_market"]["candidates"]) == 1
+    assert result["whole_market"]["candidates"][0]["qualifies"] is True
+    assert result["whole_market"]["candidates"][0]["failed_checks"] == []
 
 
 @pytest.mark.asyncio

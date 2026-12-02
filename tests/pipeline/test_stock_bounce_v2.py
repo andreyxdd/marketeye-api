@@ -141,3 +141,72 @@ def test_legacy_snapshot_without_unseeded_count_preserves_unknown_coverage():
 
     assert result["whole_market"]["coverage"]["unseeded_count"] is None
     assert result["macd_history"]["coverage"]["unseeded_count"] is None
+
+
+def test_evaluate_v2_exposes_all_candidates_with_qualifies_and_failed_checks():
+    rows = [
+        _row("QUAL", universes=("whole_market", "macd_history"), close=105.0, high=111.0),
+        _row("NO_DROP", universes=("whole_market",), close=106.0, high=112.0),
+        _row("RED_DAY", universes=("whole_market",), close=99.0, high=112.0),
+        _row("NO_ATH", universes=("whole_market",), close=107.0, high=110.0),
+        _row("MULTI_FAIL", universes=("whole_market",), close=98.0, high=109.0),
+        _row("NO_BARS", universes=("whole_market",), close=108.0, high=115.0),
+    ]
+    bars = [
+        _bar("QUAL", "2024-03-04", 100.0, 95.0),
+        _bar("NO_DROP", "2024-03-04", 100.0, 102.0),
+        _bar("RED_DAY", "2024-03-04", 100.0, 95.0),
+        _bar("NO_ATH", "2024-03-04", 100.0, 95.0),
+        _bar("MULTI_FAIL", "2024-03-04", 100.0, 105.0),
+    ]
+
+    result = evaluate_v2(_snapshot(rows), bars, lookback=1)
+
+    assert [row["ticker"] for row in result["whole_market"]["rows"]] == ["QUAL"]
+    assert "qualifies" not in result["whole_market"]["rows"][0]
+    assert "failed_checks" not in result["whole_market"]["rows"][0]
+
+    candidates = {
+        row["ticker"]: row for row in result["whole_market"]["candidates"]
+    }
+    assert set(candidates) == {
+        "QUAL",
+        "NO_DROP",
+        "RED_DAY",
+        "NO_ATH",
+        "MULTI_FAIL",
+        "NO_BARS",
+    }
+    assert candidates["QUAL"]["qualifies"] is True
+    assert candidates["QUAL"]["failed_checks"] == []
+    assert candidates["NO_DROP"]["qualifies"] is False
+    assert candidates["NO_DROP"]["failed_checks"] == ["lookback_negative"]
+    assert candidates["RED_DAY"]["qualifies"] is False
+    assert candidates["RED_DAY"]["failed_checks"] == ["open_close_positive"]
+    assert candidates["NO_ATH"]["qualifies"] is False
+    assert candidates["NO_ATH"]["failed_checks"] == ["ath_broken"]
+    assert candidates["MULTI_FAIL"]["qualifies"] is False
+    assert candidates["MULTI_FAIL"]["failed_checks"] == [
+        "lookback_negative",
+        "open_close_positive",
+        "ath_broken",
+    ]
+    assert candidates["NO_BARS"]["qualifies"] is False
+    assert candidates["NO_BARS"]["failed_checks"] == ["missing_history"]
+    assert candidates["NO_BARS"]["lookback_change_pct"] is None
+    assert candidates["NO_BARS"]["open_close_change_pct"] == pytest.approx(8.0)
+
+    assert [row["ticker"] for row in result["macd_history"]["candidates"]] == ["QUAL"]
+
+
+def test_evaluate_v2_does_not_cap_candidates_while_rows_stays_at_twenty():
+    rows = [
+        _row(f"T{index:03d}", universes=("whole_market",), close=101.0 + index * 0.1)
+        for index in range(25)
+    ]
+    bars = [_bar(f"T{index:03d}", "2024-03-04", 100.0, 95.0) for index in range(25)]
+
+    result = evaluate_v2(_snapshot(rows), bars, lookback=1)
+
+    assert len(result["whole_market"]["rows"]) == 20
+    assert len(result["whole_market"]["candidates"]) == 25

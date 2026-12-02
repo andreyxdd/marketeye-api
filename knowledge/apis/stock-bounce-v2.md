@@ -60,6 +60,18 @@ Query: required `date=YYYY-MM-DD` and `lookback=1..1260` trading sessions. One r
       "lookback_change_pct": -12.5,
       "previous_all_time_high": 146.0
     }],
+    "candidates": [{
+      "ticker": "XYZ",
+      "open": 140.0,
+      "high": 148.0,
+      "close": 147.0,
+      "volume": 1234567,
+      "open_close_change_pct": 5.0,
+      "lookback_change_pct": -12.5,
+      "previous_all_time_high": 146.0,
+      "qualifies": true,
+      "failed_checks": []
+    }],
     "coverage": {
       "status": "exact",
       "universe_provenance": "archived_tickers+local_ohlcv",
@@ -69,6 +81,7 @@ Query: required `date=YYYY-MM-DD` and `lookback=1..1260` trading sessions. One r
   },
   "macd_history": {
     "rows": [],
+    "candidates": [],
     "coverage": {
       "status": "degraded",
       "universe_provenance": "recoverable_macd_membership",
@@ -86,6 +99,8 @@ The whole-market list uses the declared NYSE/NASDAQ universe for T. The MACD-his
 A candidate qualifies only when T's split-adjusted daily high is strictly above every earlier split-adjusted daily high. Split events, not dividend-adjusted close prices, define the adjustment. Unverifiable all-time-high history excludes the candidate. Apply this filter before ranking by T open-to-close change descending and ticker ascending, then return at most 20 rows.
 
 Displayed T open/high/close are the actual session prices. `previous_all_time_high` is expressed on T's split-adjusted basis. `lookback_change_pct` remains signed and is negative for every returned row.
+
+Each universe also returns `candidates`, an uncapped list of all snapshot rows in that universe sorted by T open-to-close change descending and ticker ascending. Every candidate includes `qualifies` (`bool`) and `failed_checks` (`string[]` drawn from `lookback_negative`, `open_close_positive`, `ath_broken`, `missing_history`). When `missing_history` is present, `lookback_change_pct` is `null`.
 
 Estimated historical universe reconstruction is allowed but must return `coverage.status="degraded"` and provenance; the desktop shows a clear warning. A valid request with no qualifying rows returns 200 with empty `rows`.
 
