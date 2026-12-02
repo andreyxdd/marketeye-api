@@ -65,12 +65,20 @@ def test_v2_empty_server_key_never_authenticates_empty_header(
 @pytest.mark.asyncio
 async def test_v2_results_arguments_and_structured_errors(monkeypatch):
     seen_thresholds = []
+    seen_queries = []
 
-    async def result_stub(pool, *, date_string, lookback, ath_threshold_pct=0.0):
+    async def result_stub(
+        pool, *, date_string, lookback, ath_threshold_pct=0.0, query=None
+    ):
         assert date_string == "2024-01-02"
         assert lookback == 1260
         seen_thresholds.append(ath_threshold_pct)
-        return {"schema_version": 2, "ath_threshold_pct": ath_threshold_pct, "whole_market": {"rows": []}}
+        seen_queries.append(query)
+        return {
+            "schema_version": 2,
+            "ath_threshold_pct": ath_threshold_pct,
+            "whole_market": {"rows": []},
+        }
 
     monkeypatch.setattr(endpoint.stock_bounce_reads, "evaluate_session_v2", result_stub)
     monkeypatch.setattr(endpoint, "get_pool", _pool_stub)
@@ -87,6 +95,16 @@ async def test_v2_results_arguments_and_structured_errors(monkeypatch):
             headers={"X-API-Key": FIXTURE_API_KEY},
             params={"date": "2024-01-02", "lookback": 1260, "ath_threshold_pct": 10},
         )
+        with_query = await client.get(
+            "/api/stock-bounce/v2/results",
+            headers={"X-API-Key": FIXTURE_API_KEY},
+            params={"date": "2024-01-02", "lookback": 1260, "q": "  aapl  "},
+        )
+        with_blank_query = await client.get(
+            "/api/stock-bounce/v2/results",
+            headers={"X-API-Key": FIXTURE_API_KEY},
+            params={"date": "2024-01-02", "lookback": 1260, "q": "   "},
+        )
         invalid = await client.get(
             "/api/stock-bounce/v2/results",
             headers={"X-API-Key": FIXTURE_API_KEY},
@@ -97,13 +115,22 @@ async def test_v2_results_arguments_and_structured_errors(monkeypatch):
             headers={"X-API-Key": FIXTURE_API_KEY},
             params={"date": "2024-01-02", "lookback": 1260, "ath_threshold_pct": 101},
         )
+        invalid_query = await client.get(
+            "/api/stock-bounce/v2/results",
+            headers={"X-API-Key": FIXTURE_API_KEY},
+            params={"date": "2024-01-02", "lookback": 1260, "q": "A" * 17},
+        )
 
     assert response.status_code == 200
     assert with_threshold.status_code == 200
-    assert seen_thresholds == [0.0, 10.0]
+    assert with_query.status_code == 200
+    assert with_blank_query.status_code == 200
+    assert seen_thresholds == [0.0, 10.0, 0.0, 0.0]
+    assert seen_queries == [None, None, "aapl", None]
     assert invalid.status_code == 422
     assert invalid.json()["detail"]["code"] == "INVALID_QUERY"
     assert invalid_threshold.status_code == 422
+    assert invalid_query.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -213,9 +240,15 @@ async def test_result_read_uses_one_snapshot_and_one_set_based_bar_query():
     assert result["whole_market"]["rows"][0]["ath_distance_pct"] == pytest.approx(
         (111.0 - 110.0) / 110.0 * 100.0
     )
-    assert len(result["whole_market"]["candidates"]) == 1
-    assert result["whole_market"]["candidates"][0]["qualifies"] is True
-    assert result["whole_market"]["candidates"][0]["failed_checks"] == []
+    assert result["whole_market"]["candidates"] == []
+
+    searched = await reads.evaluate_session_v2(
+        _ReadPool(connection), date_string="2024-03-05", lookback=1, query="ab"
+    )
+    assert len(searched["whole_market"]["candidates"]) == 1
+    assert searched["whole_market"]["candidates"][0]["qualifies"] is True
+    assert searched["whole_market"]["candidates"][0]["failed_checks"] == []
+    assert searched["whole_market"]["candidates"][0]["rank"] == 1
 
 
 @pytest.mark.asyncio

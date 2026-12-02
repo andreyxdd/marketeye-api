@@ -143,103 +143,134 @@ def test_legacy_snapshot_without_unseeded_count_preserves_unknown_coverage():
     assert result["macd_history"]["coverage"]["unseeded_count"] is None
 
 
-def test_evaluate_v2_exposes_all_candidates_with_qualifies_and_failed_checks():
+def test_evaluate_v2_omits_candidates_without_query_and_filters_with_query():
     rows = [
-        _row("QUAL", universes=("whole_market", "macd_history"), close=105.0, high=111.0),
-        _row("NO_DROP", universes=("whole_market",), close=106.0, high=112.0),
-        _row("RED_DAY", universes=("whole_market",), close=99.0, high=112.0),
-        _row("NO_ATH", universes=("whole_market",), close=107.0, high=110.0),
-        _row("MULTI_FAIL", universes=("whole_market",), close=98.0, high=109.0),
-        _row("NO_BARS", universes=("whole_market",), close=108.0, high=115.0),
+        _row("AB_QUAL", universes=("whole_market", "macd_history"), close=105.0, high=111.0),
+        _row("AB_NO_DROP", universes=("whole_market",), close=106.0, high=112.0),
+        _row("AB_RED_DAY", universes=("whole_market",), close=99.0, high=112.0),
+        _row("AB_NO_ATH", universes=("whole_market",), close=107.0, high=110.0),
+        _row("AB_MULTI_FAIL", universes=("whole_market",), close=98.0, high=109.0),
+        _row("AB_NO_BARS", universes=("whole_market",), close=108.0, high=115.0),
+        _row("OTHER_QUAL", universes=("whole_market",), close=109.0, high=115.0),
     ]
     bars = [
-        _bar("QUAL", "2024-03-04", 100.0, 95.0),
-        _bar("NO_DROP", "2024-03-04", 100.0, 102.0),
-        _bar("RED_DAY", "2024-03-04", 100.0, 95.0),
-        _bar("NO_ATH", "2024-03-04", 100.0, 95.0),
-        _bar("MULTI_FAIL", "2024-03-04", 100.0, 105.0),
+        _bar("AB_QUAL", "2024-03-04", 100.0, 95.0),
+        _bar("AB_NO_DROP", "2024-03-04", 100.0, 102.0),
+        _bar("AB_RED_DAY", "2024-03-04", 100.0, 95.0),
+        _bar("AB_NO_ATH", "2024-03-04", 100.0, 95.0),
+        _bar("AB_MULTI_FAIL", "2024-03-04", 100.0, 105.0),
+        _bar("OTHER_QUAL", "2024-03-04", 100.0, 95.0),
     ]
 
-    result = evaluate_v2(_snapshot(rows), bars, lookback=1)
+    default_result = evaluate_v2(_snapshot(rows), bars, lookback=1)
+    assert [row["ticker"] for row in default_result["whole_market"]["rows"]] == [
+        "OTHER_QUAL",
+        "AB_QUAL",
+    ]
+    assert default_result["whole_market"]["candidates"] == []
+    assert default_result["macd_history"]["candidates"] == []
+    assert default_result["whole_market"]["coverage"]["exclusions_count"] == 1
+    assert "qualifies" not in default_result["whole_market"]["rows"][0]
+    assert "failed_checks" not in default_result["whole_market"]["rows"][0]
 
-    assert [row["ticker"] for row in result["whole_market"]["rows"]] == ["QUAL"]
-    assert "qualifies" not in result["whole_market"]["rows"][0]
-    assert "failed_checks" not in result["whole_market"]["rows"][0]
+    blank_result = evaluate_v2(_snapshot(rows), bars, lookback=1, query="   ")
+    assert blank_result["whole_market"]["candidates"] == []
+
+    searched = evaluate_v2(_snapshot(rows), bars, lookback=1, query=" ab ")
+    assert searched["whole_market"]["coverage"] == default_result["whole_market"]["coverage"]
+    assert [row["ticker"] for row in searched["whole_market"]["rows"]] == [
+        "OTHER_QUAL",
+        "AB_QUAL",
+    ]
 
     candidates = {
-        row["ticker"]: row for row in result["whole_market"]["candidates"]
+        row["ticker"]: row for row in searched["whole_market"]["candidates"]
     }
     assert set(candidates) == {
-        "QUAL",
-        "NO_DROP",
-        "RED_DAY",
-        "NO_ATH",
-        "MULTI_FAIL",
-        "NO_BARS",
+        "AB_QUAL",
+        "AB_NO_DROP",
+        "AB_RED_DAY",
+        "AB_NO_ATH",
+        "AB_MULTI_FAIL",
+        "AB_NO_BARS",
     }
-    assert candidates["QUAL"]["qualifies"] is True
-    assert candidates["QUAL"]["failed_checks"] == []
-    assert candidates["NO_DROP"]["qualifies"] is False
-    assert candidates["NO_DROP"]["failed_checks"] == ["lookback_negative"]
-    assert candidates["RED_DAY"]["qualifies"] is False
-    assert candidates["RED_DAY"]["failed_checks"] == ["open_close_positive"]
-    assert candidates["NO_ATH"]["qualifies"] is False
-    assert candidates["NO_ATH"]["failed_checks"] == ["ath_broken"]
-    assert candidates["MULTI_FAIL"]["qualifies"] is False
-    assert candidates["MULTI_FAIL"]["failed_checks"] == [
+    assert candidates["AB_QUAL"]["qualifies"] is True
+    assert candidates["AB_QUAL"]["failed_checks"] == []
+    assert candidates["AB_QUAL"]["rank"] == 2
+    assert candidates["AB_NO_DROP"]["qualifies"] is False
+    assert candidates["AB_NO_DROP"]["failed_checks"] == ["lookback_negative"]
+    assert candidates["AB_NO_DROP"]["rank"] is None
+    assert candidates["AB_RED_DAY"]["qualifies"] is False
+    assert candidates["AB_RED_DAY"]["failed_checks"] == ["open_close_positive"]
+    assert candidates["AB_NO_ATH"]["qualifies"] is False
+    assert candidates["AB_NO_ATH"]["failed_checks"] == ["ath_broken"]
+    assert candidates["AB_MULTI_FAIL"]["qualifies"] is False
+    assert candidates["AB_MULTI_FAIL"]["failed_checks"] == [
         "lookback_negative",
         "open_close_positive",
         "ath_broken",
     ]
-    assert candidates["NO_BARS"]["qualifies"] is False
-    assert candidates["NO_BARS"]["failed_checks"] == ["missing_history"]
-    assert candidates["NO_BARS"]["lookback_change_pct"] is None
-    assert candidates["NO_BARS"]["open_close_change_pct"] == pytest.approx(8.0)
+    assert candidates["AB_NO_BARS"]["qualifies"] is False
+    assert candidates["AB_NO_BARS"]["failed_checks"] == ["missing_history"]
+    assert candidates["AB_NO_BARS"]["lookback_change_pct"] is None
+    assert candidates["AB_NO_BARS"]["open_close_change_pct"] == pytest.approx(8.0)
 
-    assert [row["ticker"] for row in result["macd_history"]["candidates"]] == ["QUAL"]
+    assert [row["ticker"] for row in searched["macd_history"]["candidates"]] == ["AB_QUAL"]
+    assert searched["macd_history"]["candidates"][0]["rank"] == 1
 
 
-def test_evaluate_v2_does_not_cap_candidates_while_rows_stays_at_twenty():
+def test_evaluate_v2_does_not_cap_matching_candidates_while_rows_stays_at_twenty():
     rows = [
         _row(f"T{index:03d}", universes=("whole_market",), close=101.0 + index * 0.1)
         for index in range(25)
     ]
     bars = [_bar(f"T{index:03d}", "2024-03-04", 100.0, 95.0) for index in range(25)]
 
-    result = evaluate_v2(_snapshot(rows), bars, lookback=1)
+    default_result = evaluate_v2(_snapshot(rows), bars, lookback=1)
+    assert len(default_result["whole_market"]["rows"]) == 20
+    assert default_result["whole_market"]["candidates"] == []
 
-    assert len(result["whole_market"]["rows"]) == 20
-    assert len(result["whole_market"]["candidates"]) == 25
+    searched = evaluate_v2(_snapshot(rows), bars, lookback=1, query="t")
+    assert len(searched["whole_market"]["rows"]) == 20
+    assert len(searched["whole_market"]["candidates"]) == 25
+    assert [c["rank"] for c in searched["whole_market"]["candidates"][:20]] == list(
+        range(1, 21)
+    )
+    assert [c["rank"] for c in searched["whole_market"]["candidates"][20:]] == [None] * 5
 
 
 def test_evaluate_v2_ath_threshold_pct_and_distance():
     rows = [
-        _row("ABOVE", universes=("whole_market",), close=105.0, high=110.0, previous_high=100.0),
-        _row("EXACT", universes=("whole_market",), close=104.0, high=100.0, previous_high=100.0),
-        _row("NEAR5", universes=("whole_market",), close=103.0, high=95.0, previous_high=100.0),
-        _row("FAR", universes=("whole_market",), close=102.0, high=89.0, previous_high=100.0),
-        _row("ZERO_ATH", universes=("whole_market",), close=101.0, high=10.0, previous_high=0.0),
+        _row("T_ABOVE", universes=("whole_market",), close=105.0, high=110.0, previous_high=100.0),
+        _row("T_EXACT", universes=("whole_market",), close=104.0, high=100.0, previous_high=100.0),
+        _row("T_NEAR5", universes=("whole_market",), close=103.0, high=95.0, previous_high=100.0),
+        _row("T_FAR", universes=("whole_market",), close=102.0, high=89.0, previous_high=100.0),
+        _row("T_ZERO_ATH", universes=("whole_market",), close=101.0, high=10.0, previous_high=0.0),
     ]
     bars = [_bar(r["ticker"], "2024-03-04", 100.0, 95.0) for r in rows]
 
     strict = evaluate_v2(_snapshot(rows), bars, lookback=1, ath_threshold_pct=0.0)
     assert strict["ath_threshold_pct"] == 0.0
-    assert [r["ticker"] for r in strict["whole_market"]["rows"]] == ["ABOVE", "ZERO_ATH"]
+    assert [r["ticker"] for r in strict["whole_market"]["rows"]] == ["T_ABOVE", "T_ZERO_ATH"]
 
-    within5 = evaluate_v2(_snapshot(rows), bars, lookback=1, ath_threshold_pct=5.0)
+    within5 = evaluate_v2(
+        _snapshot(rows), bars, lookback=1, ath_threshold_pct=5.0, query="T_"
+    )
     assert within5["ath_threshold_pct"] == 5.0
     assert [r["ticker"] for r in within5["whole_market"]["rows"]] == [
-        "ABOVE",
-        "EXACT",
-        "NEAR5",
-        "ZERO_ATH",
+        "T_ABOVE",
+        "T_EXACT",
+        "T_NEAR5",
+        "T_ZERO_ATH",
     ]
     by_ticker = {c["ticker"]: c for c in within5["whole_market"]["candidates"]}
-    assert by_ticker["ABOVE"]["ath_distance_pct"] == pytest.approx(10.0)
-    assert by_ticker["NEAR5"]["ath_distance_pct"] == pytest.approx(-5.0)
-    assert by_ticker["NEAR5"]["qualifies"] is True
-    assert by_ticker["FAR"]["failed_checks"] == ["ath_broken"]
-    assert by_ticker["ZERO_ATH"]["ath_distance_pct"] is None
+    assert by_ticker["T_ABOVE"]["ath_distance_pct"] == pytest.approx(10.0)
+    assert by_ticker["T_NEAR5"]["ath_distance_pct"] == pytest.approx(-5.0)
+    assert by_ticker["T_NEAR5"]["qualifies"] is True
+    assert by_ticker["T_NEAR5"]["rank"] == 3
+    assert by_ticker["T_FAR"]["failed_checks"] == ["ath_broken"]
+    assert by_ticker["T_FAR"]["rank"] is None
+    assert by_ticker["T_ZERO_ATH"]["ath_distance_pct"] is None
 
     for bad in (-1.0, 101.0, float("nan"), float("inf"), True):
         with pytest.raises(ValueError, match="ath_threshold_pct"):

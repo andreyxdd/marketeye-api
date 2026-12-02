@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, datetime
-from typing import Iterable
+from typing import Iterable, Optional
 
 
 UNIVERSES = ("whole_market", "macd_history")
@@ -151,6 +151,7 @@ def evaluate_v2(
     ath_threshold_pct: float = 0.0,
     start_date=None,
     previous_date=None,
+    query: Optional[str] = None,
 ) -> dict:
     """Evaluate both universes from actual T bars and the requested prior window."""
     validate_snapshot_v2(snapshot)
@@ -165,6 +166,8 @@ def evaluate_v2(
     threshold_pct = float(ath_threshold_pct)
     if lookback > snapshot["max_lookback"]:
         raise UnsupportedLookbackError(lookback, snapshot["max_lookback"])
+
+    normalized_query = (query.strip().upper() or None) if isinstance(query, str) else None
 
     target_date = snapshot["date"]
     bars = list(bars)
@@ -233,12 +236,18 @@ def evaluate_v2(
         if ath_failed:
             failed_checks.append("ath_broken")
 
+        qualifies = not failed_checks
+        matches_query = (
+            normalized_query is not None and normalized_query in ticker.upper()
+        )
+        if not qualifies and not matches_query:
+            continue
+
         ath_distance_pct = (
             (comparison_high - previous_ath) / previous_ath * 100.0
             if previous_ath > 0
             else None
         )
-        qualifies = not failed_checks
         base = {
             "ticker": ticker,
             "open": open_price,
@@ -250,13 +259,18 @@ def evaluate_v2(
             "previous_all_time_high": previous_ath,
             "ath_distance_pct": ath_distance_pct,
         }
-        candidate = {
-            **base,
-            "qualifies": qualifies,
-            "failed_checks": failed_checks,
-        }
+        candidate = (
+            {
+                **base,
+                "qualifies": qualifies,
+                "failed_checks": failed_checks,
+            }
+            if matches_query
+            else None
+        )
         for universe in row["universes"]:
-            candidates[universe].append(candidate)
+            if candidate is not None:
+                candidates[universe].append(candidate)
             if qualifies:
                 selected[universe].append(base)
 
@@ -266,9 +280,19 @@ def evaluate_v2(
             selected[universe],
             key=lambda row: (-row["open_close_change_pct"], row["ticker"]),
         )[:MAX_ROWS]
-        ordered_candidates = sorted(
-            candidates[universe],
-            key=lambda row: (-row["open_close_change_pct"], row["ticker"]),
+        rank_by_ticker = {
+            row["ticker"]: index for index, row in enumerate(ordered, start=1)
+        }
+        ordered_candidates = (
+            [
+                {**row, "rank": rank_by_ticker.get(row["ticker"])}
+                for row in sorted(
+                    candidates[universe],
+                    key=lambda row: (-row["open_close_change_pct"], row["ticker"]),
+                )
+            ]
+            if normalized_query is not None
+            else []
         )
         lists[universe] = {
             "rows": [

@@ -114,8 +114,17 @@ async def test_six_thousand_ticker_five_year_read_p95_below_two_seconds(
 
         assert len(result["whole_market"]["rows"]) == 20
         assert len(result["macd_history"]["rows"]) == 20
-        assert len(result["whole_market"]["candidates"]) == 6000
-        assert len(result["macd_history"]["candidates"]) == 6000
+        assert result["whole_market"]["candidates"] == []
+        assert result["macd_history"]["candidates"] == []
+
+        searched = await evaluate_session_v2(
+            postgres_pool,
+            date_string=target_day.isoformat(),
+            lookback=1260,
+            query="PERF0000",
+        )
+        assert len(searched["whole_market"]["candidates"]) == 10
+        assert len(searched["macd_history"]["candidates"]) == 10
         p95 = quantiles(durations, n=20, method="inclusive")[-1]
         assert p95 < 2.0, f"v2 PostgreSQL read p95={p95:.3f}s"
     finally:

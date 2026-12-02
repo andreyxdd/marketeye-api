@@ -40,7 +40,7 @@ Items are ascending. `max_lookback` is the largest trading-day lookback, capped 
 
 ### Results
 
-Query: required `date=YYYY-MM-DD`, required `lookback=1..1260` trading sessions, and optional `ath_threshold_pct=0..100` (default `0`). One request returns both lists so the two tabs always describe the same inputs.
+Query: required `date=YYYY-MM-DD`, required `lookback=1..1260` trading sessions, optional `ath_threshold_pct=0..100` (default `0`), and optional `q` (max 16 characters, case-insensitive ticker substring search). One request returns both lists so the two tabs always describe the same inputs.
 
 ```json
 {
@@ -73,7 +73,8 @@ Query: required `date=YYYY-MM-DD`, required `lookback=1..1260` trading sessions,
       "previous_all_time_high": 146.0,
       "ath_distance_pct": 1.36986301369863,
       "qualifies": true,
-      "failed_checks": []
+      "failed_checks": [],
+      "rank": 1
     }],
     "coverage": {
       "status": "exact",
@@ -103,7 +104,7 @@ A candidate qualifies only when T's split-adjusted daily high is strictly above 
 
 Displayed T open/high/close are the actual session prices. `previous_all_time_high` is expressed on T's split-adjusted basis. `lookback_change_pct` remains signed and is negative for every returned row.
 
-Each universe also returns `candidates`, an uncapped list of all snapshot rows in that universe sorted by T open-to-close change descending and ticker ascending. Every candidate includes `qualifies` (`bool`) and `failed_checks` (`string[]` drawn from `lookback_negative`, `open_close_positive`, `ath_broken`, `missing_history`). When `missing_history` is present, `lookback_change_pct` is `null`.
+When `q` is omitted or blank, `candidates` is empty (`[]`) for both universes so default loads stay compact. When `q` is provided, each universe returns `candidates` containing only snapshot rows in that universe whose ticker matches `q` (case-insensitive substring), sorted by T open-to-close change descending and ticker ascending. Every returned candidate includes `qualifies` (`bool`), `failed_checks` (`string[]` drawn from `lookback_negative`, `open_close_positive`, `ath_broken`, `missing_history`), and `rank` (`int | null`, 1-based rank in that universe's top-20 `rows` if present, else `null`). When `missing_history` is present, `lookback_change_pct` is `null`.
 
 Estimated historical universe reconstruction is allowed but must return `coverage.status="degraded"` and provenance; the desktop shows a clear warning. A valid request with no qualifying rows returns 200 with empty `rows`.
 

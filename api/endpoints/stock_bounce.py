@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import re
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -115,9 +116,11 @@ async def read_results_v2(
     date: str = Query(...),
     lookback: int = Query(..., ge=1, le=1260),
     ath_threshold_pct: float = Query(default=0.0, ge=0.0, le=100.0),
+    q: Optional[str] = Query(default=None, max_length=16),
     api_key: str = Depends(validate_v2_api_key),  # pylint: disable=unused-argument
 ):
     date_string = _date(date)
+    normalized_q = (q or "").strip() or None
     pool = await _call(get_pool)
     return await _call(
         stock_bounce_reads.evaluate_session_v2,
@@ -125,4 +128,5 @@ async def read_results_v2(
         date_string=date_string,
         lookback=lookback,
         ath_threshold_pct=ath_threshold_pct,
+        query=normalized_q,
     )

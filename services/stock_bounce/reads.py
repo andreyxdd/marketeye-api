@@ -3,6 +3,7 @@
 import base64
 import json
 from datetime import date
+from typing import Optional
 
 from db.crud.published_archive import (
     STOCK_BOUNCE_ARTIFACT_KEY,
@@ -225,7 +226,12 @@ async def list_sessions_v2(pool, cursor=None, limit=200) -> dict:
 
 
 async def evaluate_session_v2(
-    pool, *, date_string: str, lookback: int, ath_threshold_pct: float = 0.0
+    pool,
+    *,
+    date_string: str,
+    lookback: int,
+    ath_threshold_pct: float = 0.0,
+    query: Optional[str] = None,
 ) -> dict:
     """Read one canonical snapshot and one bounded set of start/T-1 bars."""
     from db.crud.published_archive import STOCK_BOUNCE_V2_ARTIFACT_KEY
@@ -319,6 +325,7 @@ async def evaluate_session_v2(
                 ath_threshold_pct=ath_threshold_pct,
                 start_date=bars[0]["start_date"] if has_bounds else None,
                 previous_date=bars[0]["previous_date"] if has_bounds else None,
+                query=query,
             )
         except UnsupportedLookbackError as error:
             raise StockBounceReadError(
