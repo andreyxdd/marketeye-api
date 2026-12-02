@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "source": "andx-execute-and-review",
+  "plan": ".cursor/plans/stockbounce-microftm-parity-v2-api.plan.md",
+  "target_branch": "main",
+  "base_sha": "c0816c5134dfb1367d450c507d0eb498b87ad1b8",
+  "head_sha": "6e62147ebfb611677a4e8fcb1abe788e28148cac",
+  "review_head_sha": "6e62147ebfb611677a4e8fcb1abe788e28148cac",
+  "reviewed_at": "2026-12-02T03:29:15.092Z",
+  "verdict": "PASS",
+  "secrets_scan": "NOT_RUN",
+  "findings": []
+}
