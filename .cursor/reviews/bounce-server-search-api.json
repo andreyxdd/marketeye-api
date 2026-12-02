@@ -1,0 +1,25 @@
+{
+  "schema_version": 2,
+  "source": "andx-execute-and-review",
+  "plan": "bounce_coverage_fix_and_search_architecture_355f58ab.plan.md",
+  "target_branch": "main",
+  "base_sha": "eafd0b23588b62a78a664dc977639c9286722d86",
+  "head_sha": "e73e31c5ad83ce9f67f5e2c009adb12f037c4db7",
+  "review_head_sha": "e73e31c5ad83ce9f67f5e2c009adb12f037c4db7",
+  "reviewed_at": "2026-12-02T06:34:27.754Z",
+  "verdict": "PASS",
+  "secrets_scan": "NOT_RUN",
+  "findings": [
+    {
+      "id": "stock-bounce-v2-md-422-list-omits-q",
+      "status": "confirmed",
+      "severity": "low",
+      "location": "knowledge/apis/stock-bounce-v2.md",
+      "finding": "422 list omits `q` max_length; behavior covered in contract test only",
+      "reviewers": [
+        "bugbot"
+      ],
+      "resolution": "deferred"
+    }
+  ]
+}
