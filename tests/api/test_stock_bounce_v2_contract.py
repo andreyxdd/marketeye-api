@@ -64,10 +64,13 @@ def test_v2_empty_server_key_never_authenticates_empty_header(
 
 @pytest.mark.asyncio
 async def test_v2_results_arguments_and_structured_errors(monkeypatch):
-    async def result_stub(pool, *, date_string, lookback):
+    seen_thresholds = []
+
+    async def result_stub(pool, *, date_string, lookback, ath_threshold_pct=0.0):
         assert date_string == "2024-01-02"
         assert lookback == 1260
-        return {"schema_version": 2, "whole_market": {"rows": []}}
+        seen_thresholds.append(ath_threshold_pct)
+        return {"schema_version": 2, "ath_threshold_pct": ath_threshold_pct, "whole_market": {"rows": []}}
 
     monkeypatch.setattr(endpoint.stock_bounce_reads, "evaluate_session_v2", result_stub)
     monkeypatch.setattr(endpoint, "get_pool", _pool_stub)
@@ -79,15 +82,28 @@ async def test_v2_results_arguments_and_structured_errors(monkeypatch):
             headers={"X-API-Key": FIXTURE_API_KEY},
             params={"date": "2024-01-02", "lookback": 1260},
         )
+        with_threshold = await client.get(
+            "/api/stock-bounce/v2/results",
+            headers={"X-API-Key": FIXTURE_API_KEY},
+            params={"date": "2024-01-02", "lookback": 1260, "ath_threshold_pct": 10},
+        )
         invalid = await client.get(
             "/api/stock-bounce/v2/results",
             headers={"X-API-Key": FIXTURE_API_KEY},
             params={"date": "2024-01-02", "lookback": 1261},
         )
+        invalid_threshold = await client.get(
+            "/api/stock-bounce/v2/results",
+            headers={"X-API-Key": FIXTURE_API_KEY},
+            params={"date": "2024-01-02", "lookback": 1260, "ath_threshold_pct": 101},
+        )
 
     assert response.status_code == 200
+    assert with_threshold.status_code == 200
+    assert seen_thresholds == [0.0, 10.0]
     assert invalid.status_code == 422
     assert invalid.json()["detail"]["code"] == "INVALID_QUERY"
+    assert invalid_threshold.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -192,7 +208,11 @@ async def test_result_read_uses_one_snapshot_and_one_set_based_bar_query():
 
     assert connection.snapshot_queries == 1
     assert connection.bar_queries == 1
+    assert result["ath_threshold_pct"] == 0.0
     assert result["whole_market"]["rows"][0]["lookback_change_pct"] == -5.0
+    assert result["whole_market"]["rows"][0]["ath_distance_pct"] == pytest.approx(
+        (111.0 - 110.0) / 110.0 * 100.0
+    )
     assert len(result["whole_market"]["candidates"]) == 1
     assert result["whole_market"]["candidates"][0]["qualifies"] is True
     assert result["whole_market"]["candidates"][0]["failed_checks"] == []

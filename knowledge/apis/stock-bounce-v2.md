@@ -40,7 +40,7 @@ Items are ascending. `max_lookback` is the largest trading-day lookback, capped 
 
 ### Results
 
-Query: required `date=YYYY-MM-DD` and `lookback=1..1260` trading sessions. One request returns both lists so the two tabs always describe the same inputs.
+Query: required `date=YYYY-MM-DD`, required `lookback=1..1260` trading sessions, and optional `ath_threshold_pct=0..100` (default `0`). One request returns both lists so the two tabs always describe the same inputs.
 
 ```json
 {
@@ -48,6 +48,7 @@ Query: required `date=YYYY-MM-DD` and `lookback=1..1260` trading sessions. One r
   "market": "US",
   "date": "2026-10-27",
   "lookback": 20,
+  "ath_threshold_pct": 0.0,
   "whole_market": {
     "rows": [{
       "id": 1,
@@ -58,7 +59,8 @@ Query: required `date=YYYY-MM-DD` and `lookback=1..1260` trading sessions. One r
       "volume": 1234567,
       "open_close_change_pct": 5.0,
       "lookback_change_pct": -12.5,
-      "previous_all_time_high": 146.0
+      "previous_all_time_high": 146.0,
+      "ath_distance_pct": 1.36986301369863
     }],
     "candidates": [{
       "ticker": "XYZ",
@@ -69,6 +71,7 @@ Query: required `date=YYYY-MM-DD` and `lookback=1..1260` trading sessions. One r
       "open_close_change_pct": 5.0,
       "lookback_change_pct": -12.5,
       "previous_all_time_high": 146.0,
+      "ath_distance_pct": 1.36986301369863,
       "qualifies": true,
       "failed_checks": []
     }],

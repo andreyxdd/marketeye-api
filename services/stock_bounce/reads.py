@@ -224,7 +224,9 @@ async def list_sessions_v2(pool, cursor=None, limit=200) -> dict:
     return {"items": items, "next_cursor": next_cursor}
 
 
-async def evaluate_session_v2(pool, *, date_string: str, lookback: int) -> dict:
+async def evaluate_session_v2(
+    pool, *, date_string: str, lookback: int, ath_threshold_pct: float = 0.0
+) -> dict:
     """Read one canonical snapshot and one bounded set of start/T-1 bars."""
     from db.crud.published_archive import STOCK_BOUNCE_V2_ARTIFACT_KEY
     from .semantics_v2 import (
@@ -314,6 +316,7 @@ async def evaluate_session_v2(pool, *, date_string: str, lookback: int) -> dict:
                 snapshot,
                 bars,
                 lookback=lookback,
+                ath_threshold_pct=ath_threshold_pct,
                 start_date=bars[0]["start_date"] if has_bounds else None,
                 previous_date=bars[0]["previous_date"] if has_bounds else None,
             )

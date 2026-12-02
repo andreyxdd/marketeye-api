@@ -148,6 +148,7 @@ def evaluate_v2(
     bars: Iterable[dict],
     *,
     lookback: int,
+    ath_threshold_pct: float = 0.0,
     start_date=None,
     previous_date=None,
 ) -> dict:
@@ -159,6 +160,9 @@ def evaluate_v2(
         or not 1 <= lookback <= MAX_LOOKBACK
     ):
         raise ValueError("StockBounce v2 lookback must be between 1 and 1260")
+    if not _finite_number(ath_threshold_pct) or not 0.0 <= float(ath_threshold_pct) <= 100.0:
+        raise ValueError("StockBounce v2 ath_threshold_pct must be between 0 and 100")
+    threshold_pct = float(ath_threshold_pct)
     if lookback > snapshot["max_lookback"]:
         raise UnsupportedLookbackError(lookback, snapshot["max_lookback"])
 
@@ -222,9 +226,18 @@ def evaluate_v2(
 
         if open_close_change <= 0:
             failed_checks.append("open_close_positive")
-        if comparison_high <= previous_ath:
+        if threshold_pct == 0.0:
+            ath_failed = comparison_high <= previous_ath
+        else:
+            ath_failed = comparison_high < previous_ath * (1.0 - threshold_pct / 100.0)
+        if ath_failed:
             failed_checks.append("ath_broken")
 
+        ath_distance_pct = (
+            (comparison_high - previous_ath) / previous_ath * 100.0
+            if previous_ath > 0
+            else None
+        )
         qualifies = not failed_checks
         base = {
             "ticker": ticker,
@@ -235,6 +248,7 @@ def evaluate_v2(
             "open_close_change_pct": open_close_change,
             "lookback_change_pct": lookback_change,
             "previous_all_time_high": previous_ath,
+            "ath_distance_pct": ath_distance_pct,
         }
         candidate = {
             **base,
@@ -268,5 +282,6 @@ def evaluate_v2(
         "market": "US",
         "date": target_date,
         "lookback": lookback,
+        "ath_threshold_pct": threshold_pct,
         **lists,
     }

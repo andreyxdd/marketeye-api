@@ -210,3 +210,37 @@ def test_evaluate_v2_does_not_cap_candidates_while_rows_stays_at_twenty():
 
     assert len(result["whole_market"]["rows"]) == 20
     assert len(result["whole_market"]["candidates"]) == 25
+
+
+def test_evaluate_v2_ath_threshold_pct_and_distance():
+    rows = [
+        _row("ABOVE", universes=("whole_market",), close=105.0, high=110.0, previous_high=100.0),
+        _row("EXACT", universes=("whole_market",), close=104.0, high=100.0, previous_high=100.0),
+        _row("NEAR5", universes=("whole_market",), close=103.0, high=95.0, previous_high=100.0),
+        _row("FAR", universes=("whole_market",), close=102.0, high=89.0, previous_high=100.0),
+        _row("ZERO_ATH", universes=("whole_market",), close=101.0, high=10.0, previous_high=0.0),
+    ]
+    bars = [_bar(r["ticker"], "2024-03-04", 100.0, 95.0) for r in rows]
+
+    strict = evaluate_v2(_snapshot(rows), bars, lookback=1, ath_threshold_pct=0.0)
+    assert strict["ath_threshold_pct"] == 0.0
+    assert [r["ticker"] for r in strict["whole_market"]["rows"]] == ["ABOVE", "ZERO_ATH"]
+
+    within5 = evaluate_v2(_snapshot(rows), bars, lookback=1, ath_threshold_pct=5.0)
+    assert within5["ath_threshold_pct"] == 5.0
+    assert [r["ticker"] for r in within5["whole_market"]["rows"]] == [
+        "ABOVE",
+        "EXACT",
+        "NEAR5",
+        "ZERO_ATH",
+    ]
+    by_ticker = {c["ticker"]: c for c in within5["whole_market"]["candidates"]}
+    assert by_ticker["ABOVE"]["ath_distance_pct"] == pytest.approx(10.0)
+    assert by_ticker["NEAR5"]["ath_distance_pct"] == pytest.approx(-5.0)
+    assert by_ticker["NEAR5"]["qualifies"] is True
+    assert by_ticker["FAR"]["failed_checks"] == ["ath_broken"]
+    assert by_ticker["ZERO_ATH"]["ath_distance_pct"] is None
+
+    for bad in (-1.0, 101.0, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError, match="ath_threshold_pct"):
+            evaluate_v2(_snapshot(rows), bars, lookback=1, ath_threshold_pct=bad)
